@@ -47,8 +47,9 @@ const RoomDataListener = ({ navigate, location, onEndCall }) => {
 const LiveKitWidgetSticky = () => {
   const [token, setToken] = useState(null);
   const [isMuted, setIsMuted] = useState(false);
-  const [isOpen, setIsOpen] = useState(false); // Initial false to control auto-open
+  const [isOpen, setIsOpen] = useState(false);
   const [hasManuallyClosed, setHasManuallyClosed] = useState(false);
+  const [sessionStatus, setSessionStatus] = useState("idle"); // idle, connecting, active, ended
   const tokenRequestedRef = useRef(false);
   const navigate = useNavigate();
   const location = useLocation();
@@ -59,13 +60,16 @@ const LiveKitWidgetSticky = () => {
     if (isManual) setHasManuallyClosed(false);
 
     tokenRequestedRef.current = true;
+    setSessionStatus("connecting");
     try {
       const name = `user_${Date.now()}`;
       const res = await api.get("/getToken", { params: { name } });
       setToken(res.data);
+      setSessionStatus("active");
     } catch (err) {
       console.error("❌ Token generation failed:", err);
       tokenRequestedRef.current = false;
+      setSessionStatus("idle");
     }
   }, [token]);
 
@@ -96,10 +100,17 @@ const LiveKitWidgetSticky = () => {
 
   const handleEndCall = useCallback(() => {
     console.log("🔴 Ending call/session");
-    setToken(null);
-    tokenRequestedRef.current = false;
-    setIsOpen(false);
-    setHasManuallyClosed(true); // 🛑 STOP the auto-connect loop!
+    // Show "Session Ended" UI
+    setSessionStatus("ended");
+    
+    // Wait a moment before actually closing the widget
+    setTimeout(() => {
+      setToken(null);
+      tokenRequestedRef.current = false;
+      setIsOpen(false);
+      setHasManuallyClosed(true); // 🛑 STOP the auto-connect loop!
+      setSessionStatus("idle");
+    }, 2000);
   }, []);
 
   // When user manually clicks the bubble button
@@ -131,13 +142,26 @@ const LiveKitWidgetSticky = () => {
       </button>
 
       <div className="relative aspect-[3/4] bg-zinc-950 flex items-center justify-center overflow-hidden">
-        {!token ? (
+        {sessionStatus === "ended" && (
+           <div className="absolute inset-0 z-50 bg-black/80 backdrop-blur-sm flex flex-col items-center justify-center text-center p-6 animate-fadeIn">
+             <div className="w-16 h-16 bg-zinc-800 rounded-full flex items-center justify-center mb-4">
+                <MessageSquare size={24} className="text-zinc-400" />
+             </div>
+             <h3 className="text-xl font-medium text-white mb-1">Session Ended</h3>
+             <p className="text-sm text-zinc-400">Thanks for visiting!</p>
+           </div>
+        )}
+
+        {sessionStatus === "connecting" ? (
           <div className="flex flex-col items-center gap-4">
             <div className="w-16 h-16 rounded-full border-2 border-indigo-500/20 border-t-indigo-500 animate-spin" />
             <p className="text-[10px] text-zinc-500 uppercase tracking-[0.3em] animate-pulse">
               Connecting AI...
             </p>
           </div>
+        ) : !token ? (
+           /* Fallback if somehow token is null but not connecting/ended */
+           <div /> 
         ) : (
           <LiveKitRoom
             serverUrl="wss://ecommerce-xaanlrl1.livekit.cloud"
