@@ -1,3 +1,9 @@
+import os
+import certifi
+
+# Fix for SSL certificate verify failed on Mac
+os.environ["SSL_CERT_FILE"] = certifi.where()
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.database import engine, Base
